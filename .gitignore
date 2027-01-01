@@ -1,0 +1,5 @@
+bin/
+tmp/
+*.o
+.DS_Store
+tools/__pycache__/

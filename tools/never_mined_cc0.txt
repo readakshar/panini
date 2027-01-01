@@ -1,0 +1,27 @@
+# Books that no table, prior or weight of this repository may be made from: the CC0 evaluation holdout, frozen 2026-12-24.
+# gen_corpus_stems.py and gen_priors.py take this file as --exclude-list, panini-train as --exclude-list too.
+# One book a line: slug, then its genre; or `twin of SLUG` for another edition of a held-out work, barred but not scored.
+# None is among the books of the ebooks scope. Never add to or take from the list to better a number.
+ocr2-mahavira-charitam-242372	kavya, drama
+ocr2-the-vikramorvasiyam-a-sanskrit-play-xvi-284211	kavya, drama
+ocr2-pratima-nataka-242259	kavya, drama
+ocr2-harshacharita-487060	kavya, prose
+ocr2-alankara-manihara-tirtiya-bhag-496384	shastra, poetics
+ocr2-halayudh-kosha-368846	shastra, kosha
+ocr2-soura-puranam-vyaskritam-242181	purana
+ocr2-yajnavalkya-smriti-vol-i-242225	shastra, dharma
+ocr2-nyaya-sudha-382798	shastra, vedanta
+ocr2-lokiknyaya-iylaha-242334	shastra, nyaya
+ocr2-ayurvediya-granthamala-272976	shastra, medicine
+ocr2-the-nyasa-487074	shastra, grammar
+ocr2-the-yoga-upanishads-448309	upanishad
+ocr2-the-tantraloka-vol-i-242024	tantra
+ocr2-malinivi-jayottara-tantram-242061	tantra
+ocr2-tantrik-text-vol-xii-486555	tantra
+ocr2-gobhiliya-grihya-sutra-344809	veda, grihya
+ocr2-taittiriya-aranyaka-292666	veda, prose
+ocr2-kathakam-die-samhita-der-katha-cakha-487463	veda, prose
+ocr2-pratimaa-naatakam-477341	twin of ocr2-pratima-nataka-242259
+ocr2-the-harshacharita-of-banabhatta-1912-281235	twin of ocr2-harshacharita-487060
+ocr2-the-yoga-upanishads-345354	twin of ocr2-the-yoga-upanishads-448309
+ocr2-tantraraja-tantra-22750	twin of ocr2-tantrik-text-vol-xii-486555
