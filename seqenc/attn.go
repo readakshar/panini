@@ -42,6 +42,24 @@ func NewAttnScratch(capacity, width, ffn int) AttnScratch {
 	}
 }
 
+func growF32(s []float32, n int) []float32 {
+	if cap(s) < n {
+		return make([]float32, n)
+	}
+	return s[:n]
+}
+
+// EnsureAttnScratch grows s in place to hold capacity without reallocating when capacity fits.
+func EnsureAttnScratch(s *AttnScratch, capacity, width, ffn int) {
+	assert(capacity >= 0 && width > 0 && ffn > 0)
+	s.Norm = growF32(s.Norm, capacity*width)
+	s.Qkv = growF32(s.Qkv, capacity*width*3)
+	s.Context = growF32(s.Context, capacity*width)
+	s.Residual = growF32(s.Residual, capacity*width)
+	s.Scores = growF32(s.Scores, capacity)
+	s.Feedforward = growF32(s.Feedforward, capacity*ffn)
+}
+
 // PrenormMha works in place on x, [time,width]: explicit key mask (-1e4), then
 // output row mask. Inference only (dropout disabled). All attention, softmax and
 // residual arithmetic is FP32.
@@ -96,9 +114,7 @@ func PrenormMha(weights *Safetensors, a PreNormMHA, x []float32, mask []bool, s 
 	}
 	LayerNorm(x, weights.Floats(a.Norm2Weight), weights.Floats(a.Norm2Bias), norm, eps)
 	LinearSeq(weights, a.Fc1, norm, weights.Floats(a.Fc1Bias), ff)
-	for i := range ff {
-		ff[i] = GeluExact(ff[i])
-	}
+	GeluExactSlice(ff)
 	LinearSeq(weights, a.Fc2, ff, weights.Floats(a.Fc2Bias), residual)
 	for t := range n {
 		for j := range w {

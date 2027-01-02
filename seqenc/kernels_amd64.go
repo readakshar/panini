@@ -36,3 +36,18 @@ func linearFourF32AVX(row, x []float32, cols, n int, sums *[4]float32)
 
 //go:noescape
 func linearFourI8AVX(row []int8, x []float32, cols, n int, sums *[4]float32)
+
+//go:noescape
+func matvecI8FourAVX(q *int8, scales, bias, x, out *float32, rows, cols int)
+
+//go:noescape
+func linearFourMatI8AVX(q *int8, scales, bias, x, out *float32, rows, cols int)
+
+//go:noescape
+func gruStepAVX(proj, rec, hidden, out *float32, h int)
+
+//go:noescape
+func linearEightMatI8AVX(q *int8, scales, bias, x, out *float32, rows, cols int)
+
+//go:noescape
+func geluSliceAVX(x *float32, n8 int)

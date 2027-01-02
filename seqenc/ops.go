@@ -38,6 +38,19 @@ func GeluExact(x float32) float32 {
 	return float32(float32(0.5*x) * (1 + libm.Erff(float32(x*0.7071067811865476))))
 }
 
+// GeluExactSlice applies GeluExact in place across x, using 8-wide AVX2 when available.
+func GeluExactSlice(x []float32) {
+	i := 0
+	if hasAVX2FMA && len(x) >= 8 {
+		n8 := len(x) / 8 * 8
+		geluSliceAVX(&x[0], n8)
+		i = n8
+	}
+	for ; i < len(x); i++ {
+		x[i] = GeluExact(x[i])
+	}
+}
+
 // SinusoidalPos adds PyTorch-style sin/cos positions, the first row at position
 // first; width must be even. No table allocation.
 func SinusoidalPos(x []float32, width, first int) {

@@ -87,8 +87,8 @@ func (c *Context) encode(m *Model, a, e int) {
 	if start == c.start && c.states != nil {
 		return
 	}
-	c.input = Window(&c.Verse, start)
-	c.states = Setup(&c.input)
+	WindowInto(&c.Verse, start, &c.input)
+	c.states = SetupInto(&c.input, c.states, false)
 	EncodeStates(m, &c.input, c.states)
 	c.start = start
 }
@@ -173,8 +173,7 @@ func Propose(m *Model, c *Context, lx *lexicon.Lexicon, w string, a, e int, vedi
 	begin := a - c.start
 	clearCandidates(&c.input)
 	c.input.TokenSpans = append(c.input.TokenSpans, 0, begin, begin+len(w))
-	PrepareHeads(&c.input, c.states)
-	ScoreHeads(m, &c.input, c.states, false)
+	prepareHeads(&c.input, c.states, false)
 	CostTable(m, &c.input, c.states)
 	scores := lattice.ArcScores{Size: len(w), Costs: c.states.Costs}
 	if vedic {
@@ -182,7 +181,7 @@ func Propose(m *Model, c *Context, lx *lexicon.Lexicon, w string, a, e int, vedi
 	}
 	lattice.ProposalReadings(lx, w, vedic, opts.Width, 250, 16, true, &scores, &c.lat, &c.dp, &c.readings)
 	c.candidates(lx, w, begin)
-	PrepareHeads(&c.input, c.states)
+	prepareHeads(&c.input, c.states, false)
 	ScoreHeads(m, &c.input, c.states, false)
 	result := Proposal{Candidates: c.readings.Count()}
 	logits := c.states.Candidate

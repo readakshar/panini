@@ -34,6 +34,27 @@ func NewGRUScratch(capacity, hidden int) GRUScratch {
 	}
 }
 
+// EnsureGRUScratch grows s in place to hold capacity*hidden without reallocating when capacity fits.
+func EnsureGRUScratch(s *GRUScratch, capacity, hidden int) {
+	assert(capacity >= 0 && hidden > 0)
+	needProj := capacity * hidden * 3
+	if cap(s.Projected) < needProj {
+		s.Projected = make([]float32, needProj)
+	} else {
+		s.Projected = s.Projected[:needProj]
+	}
+	if cap(s.Recurrent) < hidden*3 {
+		s.Recurrent = make([]float32, hidden*3)
+	} else {
+		s.Recurrent = s.Recurrent[:hidden*3]
+	}
+	if cap(s.Hidden) < hidden {
+		s.Hidden = make([]float32, hidden)
+	} else {
+		s.Hidden = s.Hidden[:hidden]
+	}
+}
+
 func sigmoid(x float32) float32 { return 1 / (1 + libm.Expf(-x)) }
 
 func gruDirection(weights *Safetensors, g GRUDirection, x []float32, length int,
@@ -53,6 +74,10 @@ func gruDirection(weights *Safetensors, g GRUDirection, x []float32, length int,
 		offset := 0
 		if reverse {
 			offset = h
+		}
+		if hasAVX2FMA && h%8 == 0 {
+			gruStepAVX(&projected[t*3*h], &s.Recurrent[0], &s.Hidden[0], &out[t*2*h+offset], h)
+			continue
 		}
 		for j := range h {
 			r := sigmoid(projected[t*3*h+j] + s.Recurrent[j])

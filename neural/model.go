@@ -205,9 +205,7 @@ func apply(w *seqenc.Safetensors, l linear, x, out []float32) {
 func applyMLP(w *seqenc.Safetensors, m mlp, x, out, scratch []float32) {
 	work := scratch[:len(out)*m.first.weight.Rows]
 	apply(w, m.first, x, work)
-	for i := range work {
-		work[i] = seqenc.GeluExact(work[i])
-	}
+	seqenc.GeluExactSlice(work)
 	apply(w, m.last, work, out)
 }
 

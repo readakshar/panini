@@ -131,7 +131,17 @@ func Matvec(s *Safetensors, m Mat, x, bias, out []float32) {
 	if m.scale >= 0 {
 		q := s.int8s(m.tensor)
 		scales := s.Floats(m.scale)
-		for r := range m.Rows {
+		r := 0
+		if hasAVX2FMA && m.Cols%16 == 0 && m.Rows >= 4 {
+			rows4 := m.Rows / 4 * 4
+			var biasPtr *float32
+			if len(bias) > 0 {
+				biasPtr = &bias[0]
+			}
+			matvecI8FourAVX(&q[0], &scales[0], biasPtr, &x[0], &out[0], rows4, m.Cols)
+			r = rows4
+		}
+		for ; r < m.Rows; r++ {
 			sum := dotI8(q[r*m.Cols:(r+1)*m.Cols], x)
 			var b float32
 			if len(bias) > 0 {
@@ -152,12 +162,23 @@ func Matvec(s *Safetensors, m Mat, x, bias, out []float32) {
 	}
 }
 
-// LinearSeq applies the matrix to each row of x, four rows at a time.
+// LinearSeq applies the matrix to each row of x, eight rows at a time on AVX2 (four otherwise).
 func LinearSeq(s *Safetensors, m Mat, x, bias, out []float32) {
 	assert(m.Cols > 0 && len(x)%m.Cols == 0 && len(out) == len(x)/m.Cols*m.Rows)
 	assert(len(bias) == 0 || len(bias) == m.Rows)
 	n := len(x) / m.Cols
 	t := 0
+	if m.scale >= 0 && hasAVX2FMA && m.Cols%8 == 0 && m.Rows > 0 && n >= 8 {
+		q := s.int8s(m.tensor)
+		scales := s.Floats(m.scale)
+		var biasPtr *float32
+		if len(bias) > 0 {
+			biasPtr = &bias[0]
+		}
+		for ; t+8 <= n; t += 8 {
+			linearEightMatI8AVX(&q[0], &scales[0], biasPtr, &x[t*m.Cols], &out[t*m.Rows], m.Rows, m.Cols)
+		}
+	}
 	for ; t+4 <= n; t += 4 {
 		linearFour(s, m, x[t*m.Cols:(t+4)*m.Cols], bias, out[t*m.Rows:(t+4)*m.Rows])
 	}

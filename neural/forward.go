@@ -35,12 +35,18 @@ type States struct {
 	CostScores   []float32
 	gru          seqenc.GRUScratch
 	attn         seqenc.AttnScratch
+	prefixReady  bool
 }
 
 // resized is s with n elements: those it had, and zeros after them.
 func resized[T any](s []T, n int) []T {
-	if n <= len(s) {
-		return s[:n]
+	if n <= cap(s) {
+		had := len(s)
+		s = s[:n]
+		if n > had {
+			clear(s[had:])
+		}
+		return s
 	}
 	had := len(s)
 	s = slices.Grow(s, n-had)[:n]
@@ -48,24 +54,39 @@ func resized[T any](s []T, n int) []T {
 	return s
 }
 
+func reuse[T any](s []T, n int) []T {
+	if cap(s) < n {
+		return make([]T, n)
+	}
+	return s[:n]
+}
+
 // Setup allocates the states for b.
 func Setup(b *Input) *States {
+	s := SetupInto(b, nil, true)
+	return s
+}
+
+// SetupInto resizes s in place for b (allocating s if nil), reusing backing slices.
+func SetupInto(b *Input, s *States, auxiliary bool) *States {
+	if s == nil {
+		s = &States{}
+	}
 	n := len(b.IDs)
 	words := len(b.WordMask)
-	s := &States{
-		X:       make([]float32, n*112),
-		Y1:      make([]float32, n*512),
-		Y2:      make([]float32, n*512),
-		Grouped: make([]float32, words*512),
-		Counts:  make([]int, words),
-		Word:    make([]float32, words*256),
-		Fused:   make([]float32, n*768),
-		H:       make([]float32, n*128),
-		Prefix:  make([]float32, (n+1)*128),
-		gru:     seqenc.NewGRUScratch(n, 256),
-		attn:    seqenc.NewAttnScratch(words, 256, 512),
-	}
-	PrepareHeads(b, s)
+	s.X = reuse(s.X, n*112)
+	s.Y1 = reuse(s.Y1, n*512)
+	s.Y2 = reuse(s.Y2, n*512)
+	s.Grouped = reuse(s.Grouped, words*512)
+	s.Counts = reuse(s.Counts, words)
+	s.Word = reuse(s.Word, words*256)
+	s.Fused = reuse(s.Fused, n*768)
+	s.H = reuse(s.H, n*128)
+	s.Prefix = reuse(s.Prefix, (n+1)*128)
+	seqenc.EnsureGRUScratch(&s.gru, n, 256)
+	seqenc.EnsureAttnScratch(&s.attn, words, 256, 512)
+	s.prefixReady = false
+	prepareHeads(b, s, auxiliary)
 	return s
 }
 
@@ -103,6 +124,8 @@ func EncodeStates(m *Model, b *Input, s *States) {
 			clear(s.H[t*128 : (t+1)*128])
 		}
 	}
+	seqenc.PrefixSum(s.H, 128, s.Prefix)
+	s.prefixReady = true
 }
 
 // ScoreHeads scores the tokens and candidates of b over the encoded window; auxiliary adds the training heads.
@@ -113,7 +136,10 @@ func ScoreHeads(m *Model, b *Input, s *States, auxiliary bool) {
 		apply(w, m.accentHead, s.H, s.Accent)
 		apply(w, m.boundary, s.H, s.Boundary)
 	}
-	seqenc.PrefixSum(s.H, 128, s.Prefix)
+	if !s.prefixReady {
+		seqenc.PrefixSum(s.H, 128, s.Prefix)
+		s.prefixReady = true
+	}
 	var feature [384]float32
 	for t := range len(b.TokenSpans) / 3 {
 		if b.TokenSpans[t*3] != 0 {
@@ -221,6 +247,10 @@ func CostTable(m *Model, b *Input, s *States) {
 
 // PrepareHeads sizes the buffers of the heads for the tokens and arcs of b.
 func PrepareHeads(b *Input, s *States) {
+	prepareHeads(b, s, true)
+}
+
+func prepareHeads(b *Input, s *States, auxiliary bool) {
 	tokens := len(b.TokenSpans) / 3
 	arcs := len(b.ArcSpans) / 3
 	span := 0
@@ -229,20 +259,22 @@ func PrepareHeads(b *Input, s *States) {
 	}
 	pairs := span * (span + 1) / 2
 	maxFeatures := max(arcs, pairs)
-	s.Token = resized(s.Token, tokens*128)
-	s.Features = resized(s.Features, maxFeatures*384)
-	s.PathFeatures = resized(s.PathFeatures, arcs*177)
-	s.Work = resized(s.Work, max(maxFeatures, tokens)*128)
-	s.PathScore = resized(s.PathScore, arcs)
-	s.None = resized(s.None, tokens)
-	s.MLM = resized(s.MLM, len(b.IDs)*57)
-	s.Accent = resized(s.Accent, len(b.IDs)*8)
-	s.Boundary = resized(s.Boundary, len(b.IDs)*4)
-	s.Damage = resized(s.Damage, tokens)
-	s.Arc = resized(s.Arc, arcs)
-	s.Candidate = resized(s.Candidate, tokens*(b.Candidates+1))
-	s.Costs = resized(s.Costs, (span+1)*(span+1))
-	s.CostScores = resized(s.CostScores, pairs)
+	s.Token = reuse(s.Token, tokens*128)
+	s.Features = reuse(s.Features, maxFeatures*384)
+	s.PathFeatures = reuse(s.PathFeatures, arcs*177)
+	s.Work = reuse(s.Work, max(maxFeatures, tokens)*128)
+	s.PathScore = reuse(s.PathScore, arcs)
+	s.None = reuse(s.None, tokens)
+	if auxiliary {
+		s.MLM = reuse(s.MLM, len(b.IDs)*57)
+		s.Accent = reuse(s.Accent, len(b.IDs)*8)
+		s.Boundary = reuse(s.Boundary, len(b.IDs)*4)
+	}
+	s.Damage = reuse(s.Damage, tokens)
+	s.Arc = reuse(s.Arc, arcs)
+	s.Candidate = reuse(s.Candidate, tokens*(b.Candidates+1))
+	s.Costs = reuse(s.Costs, (span+1)*(span+1))
+	s.CostScores = reuse(s.CostScores, pairs)
 }
 
 // damageProbability is the sigmoid of a damage logit, in FP32.

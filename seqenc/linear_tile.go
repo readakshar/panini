@@ -7,6 +7,14 @@ func linearFour(s *Safetensors, m Mat, x, bias, out []float32) {
 	if m.scale >= 0 {
 		qw := s.int8s(m.tensor)
 		scale := s.Floats(m.scale)
+		if hasAVX2FMA && m.Cols%16 == 0 && m.Rows > 0 {
+			var biasPtr *float32
+			if len(bias) > 0 {
+				biasPtr = &bias[0]
+			}
+			linearFourMatI8AVX(&qw[0], &scale[0], biasPtr, &x[0], &out[0], m.Rows, m.Cols)
+			return
+		}
 		for r := range m.Rows {
 			row := qw[r*m.Cols : (r+1)*m.Cols]
 			var sums [4]float32

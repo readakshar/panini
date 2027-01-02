@@ -25,13 +25,20 @@ type Verse struct {
 	Offsets []Offset
 }
 
+var phonemeTable = func() [256]int {
+	var t [256]int
+	for i := range t {
+		t[i] = 1
+	}
+	for i := 0; i < len(alphabet); i++ {
+		t[alphabet[i]] = i + 3
+	}
+	return t
+}()
+
 // PhonemeID is the model's id of the SLP1 letter c.
 func PhonemeID(c byte) int {
-	i := strings.IndexByte(alphabet, c)
-	if i < 0 {
-		return 1
-	}
-	return i + 3
+	return phonemeTable[c]
 }
 
 func accentOf(c rune) int {
@@ -194,31 +201,49 @@ func WindowStart(n, a, b int) int {
 // Window is the model's input for the window of v that begins at start.
 func Window(v *Verse, start int) Input {
 	var b Input
+	WindowInto(v, start, &b)
+	return b
+}
+
+// WindowInto fills b with the window of v that begins at start, reusing b's backing slices.
+func WindowInto(v *Verse, start int, b *Input) {
 	end := min(len(v.IDs), start+512)
-	b.IDs = append(b.IDs, v.IDs[start:end]...)
-	b.Acc = append(b.Acc, v.Acc[start:end]...)
+	b.IDs = append(b.IDs[:0], v.IDs[start:end]...)
+	b.Acc = append(b.Acc[:0], v.Acc[start:end]...)
 	if len(b.IDs) == 0 {
 		b.IDs = append(b.IDs, 1)
 		b.Acc = append(b.Acc, 0)
 	}
 	b.Length = len(b.IDs)
-	b.Mask = make([]bool, b.Length)
+	if cap(b.Mask) < b.Length {
+		b.Mask = make([]bool, b.Length)
+	} else {
+		b.Mask = b.Mask[:b.Length]
+	}
+	b.WordIDs = b.WordIDs[:0]
+	spaceID := phonemeTable[' ']
+	barID := phonemeTable['|']
 	word := 0
 	previousSpace := true
 	for j, id := range b.IDs {
 		b.Mask[j] = true
-		space := id == PhonemeID(' ') || id == PhonemeID('|')
+		space := id == spaceID || id == barID
 		if !space && previousSpace && j > 0 {
 			word++
 		}
 		b.WordIDs = append(b.WordIDs, word)
 		previousSpace = space
 	}
-	b.WordMask = make([]bool, word+1)
+	nWords := word + 1
+	if cap(b.WordMask) < nWords {
+		b.WordMask = make([]bool, nWords)
+	} else {
+		b.WordMask = b.WordMask[:nWords]
+	}
 	for i := range b.WordMask {
 		b.WordMask[i] = true
 	}
-	return b
+	clearCandidates(b)
 }
 
 // The digits of Unicode 16 to 18, which the tables of Go do not have yet.
